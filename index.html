@@ -204,6 +204,36 @@
           </div>
         </div>
 
+        <!-- Account Status Bar -->
+        <div id="lobby-account-bar" class="account-bar">
+          <div id="account-guest-view" class="account-row">
+            <div class="account-info">
+              <div class="account-avatar guest">?</div>
+              <div>
+                <div class="account-title">未登录 · 游客模式</div>
+                <div class="account-sub">邮箱登录同步昵称与对战战绩</div>
+              </div>
+            </div>
+            <button id="btn-open-auth" class="primary-btn small">邮箱登录</button>
+          </div>
+          <div id="account-user-view" class="account-row hidden">
+            <div class="account-info">
+              <div id="account-avatar-char" class="account-avatar">球</div>
+              <div class="account-text-col">
+                <div class="account-title">
+                  <span id="account-display-name">台球手</span>
+                  <span id="account-stats-badge" class="stats-pill">0胜 0负</span>
+                </div>
+                <div id="account-display-email" class="account-sub">user@example.com</div>
+              </div>
+            </div>
+            <div class="account-actions">
+              <button id="btn-open-profile" class="secondary-btn small-btn">战绩</button>
+              <button id="btn-quick-logout" class="secondary-btn small-btn">退出</button>
+            </div>
+          </div>
+        </div>
+
         <div class="lobby-name-row">
           <label for="input-nickname">玩家昵称</label>
           <input id="input-nickname" type="text" maxlength="14" placeholder="输入你的昵称" />
@@ -268,6 +298,138 @@
         <div class="panel-actions">
           <button id="btn-rematch" class="primary-btn">再来一局</button>
           <button id="btn-gameover-menu" class="secondary-btn">返回大厅</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Email Auth Modal (Sign In / Sign Up / Email OTP / Password Reset) -->
+    <div id="auth-modal" class="modal-backdrop hidden">
+      <div class="glass-panel auth-panel">
+        <div class="panel-header">
+          <h3 id="auth-modal-title">邮箱登录 / 注册</h3>
+          <button id="btn-auth-close" class="icon-btn small">✕</button>
+        </div>
+
+        <div id="auth-tabs" class="auth-tabs">
+          <button class="auth-tab active" data-tab="login">密码登录</button>
+          <button class="auth-tab" data-tab="register">邮箱注册</button>
+          <button class="auth-tab" data-tab="otp">验证码登录</button>
+        </div>
+
+        <!-- Tab 1: Password Login -->
+        <form id="form-auth-login" class="auth-form">
+          <div class="field-group">
+            <label for="login-email">邮箱地址</label>
+            <input id="login-email" type="email" autocomplete="email" placeholder="name@example.com" required />
+          </div>
+          <div class="field-group">
+            <label for="login-password">密码</label>
+            <input id="login-password" type="password" autocomplete="current-password" minlength="6" placeholder="请输入密码（至少 6 位）" required />
+          </div>
+          <div class="auth-links-row">
+            <button type="button" id="btn-go-forgot" class="link-btn">忘记密码？</button>
+            <button type="button" id="btn-resend-confirm" class="link-btn hidden">重新发送验证邮件</button>
+          </div>
+          <button type="submit" id="btn-login-submit" class="primary-btn full-w">立即登录</button>
+        </form>
+
+        <!-- Tab 2: Email Register -->
+        <form id="form-auth-register" class="auth-form hidden">
+          <div class="field-group">
+            <label for="reg-nickname">球手昵称</label>
+            <input id="reg-nickname" type="text" maxlength="14" placeholder="你在球桌上的显示名称" />
+          </div>
+          <div class="field-group">
+            <label for="reg-email">邮箱地址</label>
+            <input id="reg-email" type="email" autocomplete="email" placeholder="name@example.com" required />
+          </div>
+          <div class="field-group">
+            <label for="reg-password">设置密码</label>
+            <input id="reg-password" type="password" autocomplete="new-password" minlength="6" placeholder="至少 6 位字母或数字" required />
+          </div>
+          <button type="submit" id="btn-register-submit" class="primary-btn full-w">注册邮箱账号</button>
+        </form>
+
+        <!-- Tab 3: Email OTP Quick Login -->
+        <form id="form-auth-otp" class="auth-form hidden">
+          <div class="field-group">
+            <label for="otp-email">邮箱地址</label>
+            <div class="otp-send-row">
+              <input id="otp-email" type="email" autocomplete="email" placeholder="name@example.com" required />
+              <button type="button" id="btn-send-otp" class="secondary-btn small-btn">发送验证码</button>
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="otp-code">邮箱验证码（6–8 位数字）</label>
+            <input id="otp-code" type="text" inputmode="numeric" maxlength="8" placeholder="输入邮件中收到的验证码" />
+          </div>
+          <button type="submit" id="btn-otp-submit" class="primary-btn full-w">验证并登录</button>
+          <p class="muted tiny-hint">未注册邮箱会自动创建账号；也可直接点击邮件里的登录链接。</p>
+        </form>
+
+        <!-- Forgot Password View -->
+        <form id="form-auth-forgot" class="auth-form hidden">
+          <p class="muted small-text" style="margin:0 0 10px">输入注册邮箱，我们会发送一封密码重置邮件。</p>
+          <div class="field-group">
+            <label for="forgot-email">邮箱地址</label>
+            <input id="forgot-email" type="email" autocomplete="email" placeholder="name@example.com" required />
+          </div>
+          <button type="submit" id="btn-forgot-submit" class="primary-btn full-w">发送重置邮件</button>
+          <button type="button" id="btn-back-login" class="secondary-btn full-w" style="margin-top:8px">返回密码登录</button>
+        </form>
+
+        <!-- Set New Password View (triggered from reset email callback) -->
+        <form id="form-auth-recovery" class="auth-form hidden">
+          <p class="muted small-text" style="margin:0 0 10px">邮箱验证成功！请设置新的登录密码：</p>
+          <div class="field-group">
+            <label for="recovery-password">新密码</label>
+            <input id="recovery-password" type="password" autocomplete="new-password" minlength="6" placeholder="请输入至少 6 位新密码" required />
+          </div>
+          <button type="submit" id="btn-recovery-submit" class="primary-btn full-w">保存新密码</button>
+        </form>
+
+        <div id="auth-feedback" class="auth-feedback hidden"></div>
+      </div>
+    </div>
+
+    <!-- Player Profile & Match History Modal -->
+    <div id="profile-modal" class="modal-backdrop hidden">
+      <div class="glass-panel profile-panel">
+        <div class="panel-header">
+          <h3>我的账号与战绩</h3>
+          <button id="btn-profile-close" class="icon-btn small">✕</button>
+        </div>
+
+        <div class="profile-summary">
+          <div id="profile-avatar" class="account-avatar large">球</div>
+          <div class="profile-meta">
+            <strong id="profile-email-text">user@example.com</strong>
+            <span class="muted small-text">云端战绩实时同步</span>
+          </div>
+        </div>
+
+        <div class="profile-nick-row">
+          <input id="profile-nick-input" type="text" maxlength="14" placeholder="修改昵称" />
+          <button id="btn-profile-save-nick" class="primary-btn small">保存昵称</button>
+        </div>
+
+        <div class="profile-stats-grid">
+          <div class="stat-box"><span class="muted">总场次</span><strong id="stat-total">0</strong></div>
+          <div class="stat-box"><span class="muted">胜场</span><strong id="stat-wins" style="color:#22d39c">0</strong></div>
+          <div class="stat-box"><span class="muted">负场</span><strong id="stat-losses" style="color:#ff7c87">0</strong></div>
+          <div class="stat-box"><span class="muted">胜率</span><strong id="stat-rate">0%</strong></div>
+        </div>
+
+        <div class="history-section">
+          <div class="history-title">最近对战记录</div>
+          <div id="profile-match-list" class="match-list">
+            <div class="muted small-text">暂无对战记录，快去开一局吧！</div>
+          </div>
+        </div>
+
+        <div class="panel-actions">
+          <button id="btn-profile-logout" class="secondary-btn danger-outline">退出登录</button>
+          <button id="btn-profile-done" class="primary-btn">返回</button>
         </div>
       </div>
     </div>

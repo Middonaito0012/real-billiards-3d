@@ -6,6 +6,7 @@ import { AudioEngine } from './scene/AudioEngine.js';
 import { Rules8Ball } from './game/Rules8Ball.js';
 import { PoolAI } from './game/PoolAI.js';
 import { OnlineClient } from './net/OnlineClient.js';
+import { AuthManager } from './auth/AuthManager.js';
 
 /**
  * RealPool 3D — Main Game Controller
@@ -57,11 +58,19 @@ class RealPoolApp {
       },
     });
 
+    // Email Auth & Cloud Profile
+    this.auth = new AuthManager({
+      onAuthChange: ({ user, profile }) => this._syncAuthUI(user, profile),
+      onPasswordRecovery: () => this._openAuthModal('recovery'),
+    });
+
     // Cached DOM
     this._bindDom();
     this._bindTouchControls();
     this._bindMenuControls();
+    this._bindAuthControls();
     this._bindFullscreen();
+    this.auth.init();
 
     // Check invite link ?room=XXXXXX
     this._checkUrlRoomInvite();
@@ -163,6 +172,59 @@ class RealPoolApp {
       btnWaitingCancel: $('btn-waiting-cancel'),
 
       gameoverOverlay: $('gameover-overlay'),
+      // Auth & Profile DOM
+      accountGuestView: $('account-guest-view'),
+      accountUserView: $('account-user-view'),
+      accountAvatarChar: $('account-avatar-char'),
+      accountDisplayName: $('account-display-name'),
+      accountDisplayEmail: $('account-display-email'),
+      accountStatsBadge: $('account-stats-badge'),
+      btnOpenAuth: $('btn-open-auth'),
+      btnOpenProfile: $('btn-open-profile'),
+      btnQuickLogout: $('btn-quick-logout'),
+
+      authModal: $('auth-modal'),
+      authModalTitle: $('auth-modal-title'),
+      authTabs: $('auth-tabs'),
+      btnAuthClose: $('btn-auth-close'),
+      formAuthLogin: $('form-auth-login'),
+      loginEmail: $('login-email'),
+      loginPassword: $('login-password'),
+      btnLoginSubmit: $('btn-login-submit'),
+      btnGoForgot: $('btn-go-forgot'),
+      btnResendConfirm: $('btn-resend-confirm'),
+      formAuthRegister: $('form-auth-register'),
+      regNickname: $('reg-nickname'),
+      regEmail: $('reg-email'),
+      regPassword: $('reg-password'),
+      btnRegisterSubmit: $('btn-register-submit'),
+      formAuthOtp: $('form-auth-otp'),
+      otpEmail: $('otp-email'),
+      otpCode: $('otp-code'),
+      btnSendOtp: $('btn-send-otp'),
+      btnOtpSubmit: $('btn-otp-submit'),
+      formAuthForgot: $('form-auth-forgot'),
+      forgotEmail: $('forgot-email'),
+      btnForgotSubmit: $('btn-forgot-submit'),
+      btnBackLogin: $('btn-back-login'),
+      formAuthRecovery: $('form-auth-recovery'),
+      recoveryPassword: $('recovery-password'),
+      btnRecoverySubmit: $('btn-recovery-submit'),
+      authFeedback: $('auth-feedback'),
+
+      profileModal: $('profile-modal'),
+      btnProfileClose: $('btn-profile-close'),
+      btnProfileDone: $('btn-profile-done'),
+      btnProfileLogout: $('btn-profile-logout'),
+      profileAvatar: $('profile-avatar'),
+      profileEmailText: $('profile-email-text'),
+      profileNickInput: $('profile-nick-input'),
+      btnProfileSaveNick: $('btn-profile-save-nick'),
+      statTotal: $('stat-total'),
+      statWins: $('stat-wins'),
+      statLosses: $('stat-losses'),
+      statRate: $('stat-rate'),
+      profileMatchList: $('profile-match-list'),
       gameoverIcon: $('gameover-icon'),
       gameoverTitle: $('gameover-title'),
       gameoverReason: $('gameover-reason'),
@@ -1186,6 +1248,313 @@ class RealPoolApp {
     this.el.gameoverTitle.textContent = won ? '恭喜获胜！' : '惜败对手';
     this.el.gameoverReason.textContent = reason;
     this.el.gameoverOverlay.classList.remove('hidden');
+
+    if (this.auth.user && (this.mode === 'ai' || this.mode === 'online')) {
+      const oppName = this.playerNames[1 - myIdx] || (this.mode === 'ai' ? '智能 AI' : '对手');
+      this.auth.recordMatch({
+        mode: this.mode,
+        opponentName: oppName,
+        won,
+        reason,
+      });
+    }
+  }
+
+  /* ======================== EMAIL AUTH & CLOUD PROFILE UI ======================== */
+
+  _bindAuthControls() {
+    this.el.btnOpenAuth.addEventListener('click', () => this._openAuthModal('login'));
+    this.el.btnAuthClose.addEventListener('click', () => this.el.authModal.classList.add('hidden'));
+
+    // Tab switching
+    this.el.authTabs.querySelectorAll('.auth-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        this._openAuthModal(tab.getAttribute('data-tab'));
+      });
+    });
+
+    this.el.btnGoForgot.addEventListener('click', () => this._openAuthModal('forgot'));
+    this.el.btnBackLogin.addEventListener('click', () => this._openAuthModal('login'));
+
+    // 1. Password Login
+    this.el.formAuthLogin.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      this._setAuthFeedback('');
+      this.el.btnLoginSubmit.disabled = true;
+      this.el.btnLoginSubmit.textContent = '登录中...';
+      try {
+        await this.auth.signInWithPassword(this.el.loginEmail.value, this.el.loginPassword.value);
+        this.el.authModal.classList.add('hidden');
+        this.showToast('邮箱登录成功！');
+      } catch (err) {
+        this._setAuthFeedback(err.message, 'error');
+        if (err.message.includes('尚未验证')) {
+          this.el.btnResendConfirm.classList.remove('hidden');
+        }
+      } finally {
+        this.el.btnLoginSubmit.disabled = false;
+        this.el.btnLoginSubmit.textContent = '立即登录';
+      }
+    });
+
+    // Resend signup confirmation email
+    this.el.btnResendConfirm.addEventListener('click', async () => {
+      const email = this.el.loginEmail.value.trim();
+      if (!email) {
+        this._setAuthFeedback('请先填写你的注册邮箱', 'error');
+        return;
+      }
+      try {
+        await this.auth.resendConfirmationEmail(email);
+        this._setAuthFeedback('验证邮件已重新发送，请检查收件箱或垃圾邮件文件夹！', 'success');
+      } catch (err) {
+        this._setAuthFeedback(err.message, 'error');
+      }
+    });
+
+    // 2. Email Registration
+    this.el.formAuthRegister.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      this._setAuthFeedback('');
+      this.el.btnRegisterSubmit.disabled = true;
+      this.el.btnRegisterSubmit.textContent = '注册中...';
+      try {
+        const res = await this.auth.signUpWithEmail(
+          this.el.regEmail.value,
+          this.el.regPassword.value,
+          this.el.regNickname.value
+        );
+        if (res.needsConfirmation) {
+          this._setAuthFeedback(
+            '注册成功！验证邮件已发送至你的邮箱，请点击邮件里的确认链接后即可登录。',
+            'success'
+          );
+        } else {
+          this.el.authModal.classList.add('hidden');
+          this.showToast('邮箱注册并登录成功！');
+        }
+      } catch (err) {
+        this._setAuthFeedback(err.message, 'error');
+      } finally {
+        this.el.btnRegisterSubmit.disabled = false;
+        this.el.btnRegisterSubmit.textContent = '注册邮箱账号';
+      }
+    });
+
+    // 3. Email OTP Send + Verify
+    let otpCooldown = null;
+    this.el.btnSendOtp.addEventListener('click', async () => {
+      const email = this.el.otpEmail.value.trim();
+      if (!email || !email.includes('@')) {
+        this._setAuthFeedback('请先输入正确的邮箱地址', 'error');
+        return;
+      }
+      this._setAuthFeedback('');
+      this.el.btnSendOtp.disabled = true;
+      try {
+        await this.auth.sendEmailOtp(email);
+        this._setAuthFeedback('验证码已发送至邮箱，请查收并输入（或直接点击邮件链接登录）', 'success');
+        let left = 60;
+        this.el.btnSendOtp.textContent = `${left}s`;
+        clearInterval(otpCooldown);
+        otpCooldown = setInterval(() => {
+          left--;
+          if (left <= 0) {
+            clearInterval(otpCooldown);
+            this.el.btnSendOtp.disabled = false;
+            this.el.btnSendOtp.textContent = '重新发送';
+          } else {
+            this.el.btnSendOtp.textContent = `${left}s`;
+          }
+        }, 1000);
+      } catch (err) {
+        this.el.btnSendOtp.disabled = false;
+        this._setAuthFeedback(err.message, 'error');
+      }
+    });
+
+    this.el.formAuthOtp.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = this.el.otpEmail.value.trim();
+      const code = this.el.otpCode.value.trim();
+      if (!email || !code) {
+        this._setAuthFeedback('请输入邮箱和收到的验证码', 'error');
+        return;
+      }
+      this._setAuthFeedback('');
+      this.el.btnOtpSubmit.disabled = true;
+      this.el.btnOtpSubmit.textContent = '验证中...';
+      try {
+        await this.auth.verifyEmailOtp(email, code);
+        this.el.authModal.classList.add('hidden');
+        this.showToast('邮箱验证码登录成功！');
+      } catch (err) {
+        this._setAuthFeedback(err.message, 'error');
+      } finally {
+        this.el.btnOtpSubmit.disabled = false;
+        this.el.btnOtpSubmit.textContent = '验证并登录';
+      }
+    });
+
+    // 4. Forgot Password
+    this.el.formAuthForgot.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      this._setAuthFeedback('');
+      this.el.btnForgotSubmit.disabled = true;
+      try {
+        await this.auth.sendPasswordReset(this.el.forgotEmail.value);
+        this._setAuthFeedback('密码重置邮件已发送，请打开邮箱点击重置链接返回此页面设置新密码。', 'success');
+      } catch (err) {
+        this._setAuthFeedback(err.message, 'error');
+      } finally {
+        this.el.btnForgotSubmit.disabled = false;
+      }
+    });
+
+    // 5. Set New Password (Recovery callback)
+    this.el.formAuthRecovery.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      this._setAuthFeedback('');
+      this.el.btnRecoverySubmit.disabled = true;
+      try {
+        await this.auth.updatePassword(this.el.recoveryPassword.value);
+        this.el.authModal.classList.add('hidden');
+        this.showToast('密码已更新，欢迎回来！');
+      } catch (err) {
+        this._setAuthFeedback(err.message, 'error');
+      } finally {
+        this.el.btnRecoverySubmit.disabled = false;
+      }
+    });
+
+    // Profile Modal
+    this.el.btnOpenProfile.addEventListener('click', () => this._openProfileModal());
+    const closeProfile = () => this.el.profileModal.classList.add('hidden');
+    this.el.btnProfileClose.addEventListener('click', closeProfile);
+    this.el.btnProfileDone.addEventListener('click', closeProfile);
+
+    this.el.btnProfileSaveNick.addEventListener('click', async () => {
+      const nick = this.el.profileNickInput.value.trim();
+      if (!nick) return;
+      this.el.btnProfileSaveNick.disabled = true;
+      try {
+        await this.auth.updateNickname(nick);
+        this.showToast('昵称已云端保存！');
+      } catch (err) {
+        this.showToast(err.message);
+      } finally {
+        this.el.btnProfileSaveNick.disabled = false;
+      }
+    });
+
+    const handleLogout = async () => {
+      await this.auth.signOut();
+      this.el.profileModal.classList.add('hidden');
+      this.showToast('已退出登录');
+    };
+    this.el.btnQuickLogout.addEventListener('click', handleLogout);
+    this.el.btnProfileLogout.addEventListener('click', handleLogout);
+  }
+
+  _openAuthModal(view = 'login') {
+    this._setAuthFeedback('');
+    this.el.btnResendConfirm.classList.add('hidden');
+    const isTabbed = view === 'login' || view === 'register' || view === 'otp';
+    this.el.authTabs.classList.toggle('hidden', !isTabbed);
+
+    this.el.authTabs.querySelectorAll('.auth-tab').forEach((t) => {
+      t.classList.toggle('active', t.getAttribute('data-tab') === view);
+    });
+
+    this.el.formAuthLogin.classList.toggle('hidden', view !== 'login');
+    this.el.formAuthRegister.classList.toggle('hidden', view !== 'register');
+    this.el.formAuthOtp.classList.toggle('hidden', view !== 'otp');
+    this.el.formAuthForgot.classList.toggle('hidden', view !== 'forgot');
+    this.el.formAuthRecovery.classList.toggle('hidden', view !== 'recovery');
+
+    const titles = {
+      login: '邮箱密码登录',
+      register: '注册新邮箱账号',
+      otp: '邮箱验证码快捷登录',
+      forgot: '找回登录密码',
+      recovery: '设置新密码',
+    };
+    this.el.authModalTitle.textContent = titles[view] || '邮箱登录';
+    this.el.authModal.classList.remove('hidden');
+  }
+
+  _setAuthFeedback(text, kind = 'error') {
+    if (!text) {
+      this.el.authFeedback.classList.add('hidden');
+      this.el.authFeedback.textContent = '';
+      return;
+    }
+    this.el.authFeedback.textContent = text;
+    this.el.authFeedback.className = `auth-feedback ${kind}`;
+  }
+
+  _syncAuthUI(user, profile) {
+    const loggedIn = Boolean(user);
+    this.el.accountGuestView.classList.toggle('hidden', loggedIn);
+    this.el.accountUserView.classList.toggle('hidden', !loggedIn);
+
+    if (loggedIn) {
+      const nick = profile?.nickname || user.user_metadata?.nickname || (user.email || '球手').split('@')[0];
+      const wins = profile?.wins || 0;
+      const losses = profile?.losses || 0;
+      const avatarChar = nick.slice(0, 1).toUpperCase();
+
+      this.localName = nick.slice(0, 14);
+      localStorage.setItem('realpool_name', this.localName);
+      this.el.inputNickname.value = this.localName;
+
+      this.el.accountAvatarChar.textContent = avatarChar;
+      this.el.accountDisplayName.textContent = this.localName;
+      this.el.accountDisplayEmail.textContent = user.email || '';
+      this.el.accountStatsBadge.textContent = `${wins}胜 ${losses}负`;
+    }
+  }
+
+  async _openProfileModal() {
+    if (!this.auth.user) return;
+    const profile = (await this.auth.loadProfile()) || this.auth.profile;
+    const nick = profile?.nickname || this.localName;
+    const wins = profile?.wins || 0;
+    const losses = profile?.losses || 0;
+    const total = wins + losses;
+    const rate = total > 0 ? Math.round((wins / total) * 100) : 0;
+
+    this.el.profileAvatar.textContent = nick.slice(0, 1).toUpperCase();
+    this.el.profileEmailText.textContent = this.auth.user.email || '';
+    this.el.profileNickInput.value = nick;
+    this.el.statTotal.textContent = String(total);
+    this.el.statWins.textContent = String(wins);
+    this.el.statLosses.textContent = String(losses);
+    this.el.statRate.textContent = `${rate}%`;
+
+    this.el.profileMatchList.innerHTML = '<div class="muted small-text">正在加载对战记录...</div>';
+    this.el.profileModal.classList.remove('hidden');
+
+    const matches = await this.auth.getRecentMatches(12);
+    if (!matches.length) {
+      this.el.profileMatchList.innerHTML = '<div class="muted small-text">暂无对战记录，快去打一局 AI 或联机对战吧！</div>';
+      return;
+    }
+    this.el.profileMatchList.innerHTML = matches
+      .map((m) => {
+        const modeTag = m.mode === 'online' ? '🌐 联机' : '🤖 AI';
+        const isWin = m.result === 'win';
+        const dt = new Date(m.created_at);
+        const timeStr = `${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+        return `<div class="match-item">
+          <div>
+            <strong>${modeTag} vs ${m.opponent_name}</strong>
+            <div class="muted" style="font-size:11px">${timeStr}</div>
+          </div>
+          <span class="match-badge ${isWin ? 'win' : 'loss'}">${isWin ? '胜利' : '惜败'}</span>
+        </div>`;
+      })
+      .join('');
   }
 
   showToast(text) {
