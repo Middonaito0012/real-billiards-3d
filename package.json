@@ -1,0 +1,21 @@
+{
+  "name": "real-billiards-3d",
+  "version": "1.0.0",
+  "description": "Hyper-realistic 3D online billiards web game for mobile & desktop",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "server": "node server/index.js",
+    "start": "npm run build && node server/index.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "peerjs": "^1.5.5",
+    "three": "^0.172.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.7"
+  }
+}
